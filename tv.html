@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>LuxeApart — TV 3D Preview</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      background: radial-gradient(ellipse at 60% 40%, #0d0d1f 0%, #060610 60%, #000 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Segoe UI', sans-serif;
+      overflow: hidden;
+    }
+
+    /* ── TV STAND ── */
+    .tv-stand-wrapper { display: flex; flex-direction: column; align-items: center; }
+
+    .tv-frame {
+      width: min(92vw, 900px);
+      background: linear-gradient(160deg, #252535, #151520);
+      border-radius: 22px;
+      border: 5px solid #2a2a3e;
+      box-shadow:
+        0 0 0 1px rgba(255,255,255,0.04),
+        0 40px 100px rgba(0,0,0,0.95),
+        inset 0 1px 0 rgba(255,255,255,0.06);
+      padding: 16px 16px 12px;
+      transition: box-shadow 0.6s;
+    }
+    .tv-frame.active {
+      box-shadow:
+        0 0 0 1px rgba(255,255,255,0.04),
+        0 40px 100px rgba(0,0,0,0.95),
+        0 0 60px rgba(99,102,241,0.18),
+        inset 0 1px 0 rgba(255,255,255,0.06);
+    }
+
+    .tv-brand {
+      text-align: center; color: rgba(255,255,255,0.18);
+      font-size: 10px; letter-spacing: 4px; text-transform: uppercase; margin-bottom: 10px;
+    }
+
+    .tv-screen {
+      width: 100%;
+      aspect-ratio: 16/9;
+      background: #000;
+      border-radius: 10px;
+      overflow: hidden;
+      position: relative;
+      border: 2px solid #111122;
+    }
+
+    #threeCanvas { width: 100% !important; height: 100% !important; display: block; }
+
+    /* Idle overlay */
+    .tv-overlay {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      background: linear-gradient(135deg, #060612, #0d0d1f);
+      transition: opacity 0.7s ease, transform 0.7s ease;
+      z-index: 10;
+    }
+    .tv-overlay.hidden { opacity: 0; pointer-events: none; transform: scale(1.04); }
+    .tv-idle-icon { font-size: 64px; margin-bottom: 16px; animation: floatIcon 3s ease-in-out infinite; }
+    @keyframes floatIcon { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-10px)} }
+    .tv-idle-text { color: #e8e8ff; font-size: 22px; font-weight: 600; }
+    .tv-idle-sub { color: #444; font-size: 13px; margin-top: 8px; }
+    .tv-idle-sub span { color: #6366f1; }
+
+    /* Info badge */
+    .apt-info-badge {
+      position: absolute; bottom: 16px; left: 16px;
+      background: rgba(0,0,0,0.72); backdrop-filter: blur(14px);
+      border: 1px solid rgba(255,255,255,0.1); border-radius: 12px;
+      padding: 10px 14px; z-index: 5;
+      animation: fadeSlideUp 0.4s ease forwards;
+    }
+    @keyframes fadeSlideUp { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+    .badge-name { color: #e8e8ff; font-size: 15px; font-weight: 700; }
+    .badge-details { color: #888; font-size: 11px; margin-top: 3px; }
+
+    /* Price badge */
+    .price-badge {
+      position: absolute; bottom: 16px; right: 16px;
+      background: rgba(0,0,0,0.72); backdrop-filter: blur(14px);
+      border: 1px solid rgba(255,255,255,0.1); border-radius: 12px;
+      padding: 10px 14px; z-index: 5;
+      text-align: right;
+    }
+    .price-label { color: #555; font-size: 9px; letter-spacing: 1px; text-transform: uppercase; }
+    .price-value { color: #fff; font-size: 18px; font-weight: 800; margin-top: 2px; }
+
+    /* View controls */
+    .view-controls {
+      position: absolute; top: 14px; right: 14px;
+      display: flex; gap: 8px; z-index: 5;
+    }
+    .ctrl-btn {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: rgba(0,0,0,0.65); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.1); color: #888;
+      font-size: 16px; cursor: pointer;
+      transition: all 0.2s;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .ctrl-btn:hover { background: rgba(99,102,241,0.4); color: #fff; border-color: #6366f1; }
+    .ctrl-btn.active { background: rgba(99,102,241,0.6); color: #fff; border-color: #6366f1; }
+
+    /* Loading */
+    .tv-loading {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: rgba(0,0,0,0.88); z-index: 9; transition: opacity 0.35s;
+    }
+    .tv-loading.done { opacity: 0; pointer-events: none; }
+    .loading-ring { width: 56px; height: 56px; border: 3px solid rgba(99,102,241,0.2); border-top-color: #6366f1; border-radius: 50%; animation: spin 0.85s linear infinite; margin-bottom: 14px; }
+    @keyframes spin { to{transform:rotate(360deg)} }
+    .loading-text { color: #6366f1; font-size: 13px; letter-spacing: 3px; }
+
+    /* Bottom bar */
+    .tv-bottom-bar { display: flex; align-items: center; justify-content: center; gap: 10px; padding-top: 10px; }
+    .tv-indicator { width: 10px; height: 10px; border-radius: 50%; background: #222; transition: all 0.4s; }
+    .tv-indicator.on { background: #22c55e; box-shadow: 0 0 10px #22c55e; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{box-shadow:0 0 4px #22c55e} 50%{box-shadow:0 0 14px #22c55e} }
+    .tv-status { color: #444; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; }
+
+    /* Stand */
+    .tv-neck { width: 36px; height: 50px; background: linear-gradient(to bottom,#222232,#1a1a28); border-radius: 0 0 6px 6px; }
+    .tv-base { width: 240px; height: 14px; background: linear-gradient(to bottom,#1a1a28,#111118); border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,0.6); }
+
+    /* Live badge */
+    .live-badge {
+      position: absolute; top: 14px; left: 14px;
+      background: rgba(239,68,68,0.85); color: #fff;
+      font-size: 10px; font-weight: 700; letter-spacing: 2px;
+      padding: 4px 10px; border-radius: 8px; z-index: 5;
+      display: none;
+    }
+    .live-badge.show { display: block; animation: fadeSlideUp 0.4s ease; }
+  </style>
+</head>
+<body>
+
+<div class="tv-stand-wrapper">
+  <div class="tv-frame" id="tvFrame">
+    <div class="tv-brand">LuxeApart · 3D View</div>
+    <div class="tv-screen" id="tvScreen">
+      <canvas id="threeCanvas"></canvas>
+
+      <div class="tv-overlay" id="tvOverlay">
+        <div class="tv-idle-icon">📺</div>
+        <div class="tv-idle-text">Menunggu Sinyal Tablet</div>
+        <div class="tv-idle-sub">Pilih unit di halaman <span>Tablet</span> untuk memulai</div>
+      </div>
+
+      <div class="live-badge" id="liveBadge">● LIVE</div>
+
+      <div class="apt-info-badge" id="aptInfoBadge" style="display:none">
+        <div class="badge-name" id="badgeName"></div>
+        <div class="badge-details" id="badgeDetails"></div>
+      </div>
+      <div class="price-badge" id="priceBadge" style="display:none">
+        <div class="price-label">Harga Mulai</div>
+        <div class="price-value" id="priceValue"></div>
+      </div>
+
+      <div class="view-controls" id="viewControls" style="display:none">
+        <button class="ctrl-btn active" id="btnRotate" title="Auto Rotate">⟳</button>
+        <button class="ctrl-btn" id="btnWireframe" title="Wireframe">⬡</button>
+        <button class="ctrl-btn" id="btnTop" title="Top View">⬆</button>
+      </div>
+    </div>
+    <div class="tv-bottom-bar">
+      <div class="tv-indicator" id="tvIndicator"></div>
+      <div class="tv-status" id="tvStatus">Standby</div>
+    </div>
+  </div>
+  <div class="tv-neck"></div>
+  <div class="tv-base"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ──────────────────────────────────────────
+//  APARTMENT DATA
+// ──────────────────────────────────────────
+const APARTMENTS = [
+  { id:'studio-a',   name:'Studio Loft A',    size:'35 m²',  floor:'Lt. 12',    price:'800 jt',  emoji:'🏠', accent:0x6366f1, desc:'Studio · 1 Bath · Balkon',    layout: buildStudio },
+  { id:'suite-b',    name:'Suite Elegan B',   size:'65 m²',  floor:'Lt. 18',    price:'1.5 M',   emoji:'🏡', accent:0x10b981, desc:'2 BR · 2 Bath · City View',   layout: buildSuite },
+  { id:'penthouse-c',name:'Penthouse Sky C',  size:'120 m²', floor:'Lt. 32',    price:'4.2 M',   emoji:'🌆', accent:0xf59e0b, desc:'3 BR · 3 Bath · Rooftop',     layout: buildPenthouse },
+  { id:'garden-d',   name:'Garden View D',    size:'48 m²',  floor:'Lt. 5',     price:'950 jt',  emoji:'🌿', accent:0x84cc16, desc:'1 BR · 1 Bath · Garden',      layout: buildGarden },
+  { id:'sky-e',      name:'Sky Duplex E',     size:'95 m²',  floor:'Lt. 25-26', price:'3.1 M',   emoji:'🌃', accent:0xec4899, desc:'2 BR · 2 Bath · Duplex',      layout: buildDuplex }
+];
+
+// ──────────────────────────────────────────
+//  THREE.JS SETUP
+// ──────────────────────────────────────────
+const canvas = document.getElementById('threeCanvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x050510);
+scene.fog = new THREE.FogExp2(0x050510, 0.04);
+
+const camera = new THREE.PerspectiveCamera(50, 16/9, 0.1, 100);
+camera.position.set(8, 7, 10);
+camera.lookAt(0, 0, 0);
+
+function resizeRenderer() {
+  const w = canvas.parentElement.clientWidth;
+  const h = canvas.parentElement.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+resizeRenderer();
+window.addEventListener('resize', resizeRenderer);
+
+scene.add(new THREE.AmbientLight(0x404060, 0.5));
+const sun = new THREE.DirectionalLight(0xffffff, 1.0);
+sun.position.set(10, 20, 10);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = sun.shadow.camera.bottom = -12;
+sun.shadow.camera.right = sun.shadow.camera.top = 12;
+scene.add(sun);
+
+const accentPL = new THREE.PointLight(0x6366f1, 1.5, 15);
+accentPL.position.set(0, 4, 0);
+scene.add(accentPL);
+
+let currentGroup = null, autoRotate = true, wireframeMode = false, topView = false, rotAngle = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  if (currentGroup && autoRotate) { rotAngle += 0.005; currentGroup.rotation.y = rotAngle; }
+  renderer.render(scene, camera);
+}
+animate();
+
+// ──────────────────────────────────────────
+//  HELPERS
+// ──────────────────────────────────────────
+function mat(color, rough=0.8, metal=0, emi=0) {
+  return new THREE.MeshStandardMaterial({ color, roughness:rough, metalness:metal, emissive:emi, emissiveIntensity:0.3 });
+}
+function box(w,h,d,material,x=0,y=0,z=0) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), material);
+  m.position.set(x,y,z); m.castShadow = m.receiveShadow = true; return m;
+}
+function cyl(rt,rb,h,material,x=0,y=0,z=0,s=8) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,s), material);
+  m.position.set(x,y,z); m.castShadow = true; return m;
+}
+
+function buildRoom(theme) {
+  const g = new THREE.Group();
+  const W = mat(theme.wall,0.9), F = mat(theme.floor,0.7);
+  g.add(box(10,0.15,8,F)); g.add(box(10,5,0.15,W,0,2.5,-4));
+  g.add(box(0.15,5,8,W,-5,2.5,0)); g.add(box(0.15,5,8,W,5,2.5,0));
+  g.add(box(10,0.1,8,mat(0x111120,1),0,5,0)); return g;
+}
+function addWindow(g,x,z,rot,theme) {
+  const fr=mat(0x888899,0.3,0.6), gl=new THREE.MeshStandardMaterial({color:theme.accent,transparent:true,opacity:0.25,roughness:0.1,metalness:0.5});
+  const wf=new THREE.Group();
+  wf.add(box(2.5,2.5,0.08,gl)); wf.add(box(2.5,0.1,0.12,fr,0,1.25,0)); wf.add(box(2.5,0.1,0.12,fr,0,-1.25,0));
+  wf.add(box(0.1,2.5,0.12,fr,-1.25,0,0)); wf.add(box(0.1,2.5,0.12,fr,1.25,0,0));
+  wf.position.set(x,2.8,z); wf.rotation.y=rot; g.add(wf);
+}
+function addSofa(g,x,z,rot,color) {
+  const s=new THREE.Group(), sm=mat(color,0.95);
+  s.add(box(3,0.5,1.2,sm,0,0.25,0)); s.add(box(3,0.9,0.25,sm,0,0.7,-0.5));
+  s.add(box(0.25,0.8,1.2,sm,-1.5,0.65,0)); s.add(box(0.25,0.8,1.2,sm,1.5,0.65,0));
+  s.position.set(x,0.07,z); s.rotation.y=rot; g.add(s);
+}
+function addBed(g,x,z,rot,theme) {
+  const b=new THREE.Group();
+  b.add(box(2.2,0.35,3,mat(0x8B7355,0.9)));
+  b.add(box(2.2,0.25,3,mat(theme.accent,0.95),0,0.3,0));
+  b.add(box(2.2,0.4,0.25,mat(0x8B7355,0.9),0,0.4,-1.5));
+  b.add(box(0.65,0.12,0.45,mat(0xffffff,0.98),-0.6,0.65,-1.1));
+  b.add(box(0.65,0.12,0.45,mat(0xffffff,0.98),0.6,0.65,-1.1));
+  b.position.set(x,0.07,z); b.rotation.y=rot; g.add(b);
+}
+function addTable(g,x,z,theme) {
+  const t=new THREE.Group(), tm=mat(0x8B6914,0.7);
+  t.add(box(2,0.1,1,tm,0,0.75,0));
+  t.add(cyl(0.05,0.05,0.75,tm,-0.8,0.375,-0.4)); t.add(cyl(0.05,0.05,0.75,tm,0.8,0.375,-0.4));
+  t.add(cyl(0.05,0.05,0.75,tm,-0.8,0.375,0.4));  t.add(cyl(0.05,0.05,0.75,tm,0.8,0.375,0.4));
+  t.position.set(x,0.07,z); g.add(t);
+}
+function addPlant(g,x,z) {
+  const p=new THREE.Group();
+  p.add(cyl(0.2,0.25,0.4,mat(0x8B4513,0.9),0,0.2,0,12));
+  p.add(cyl(0.3,0.05,0.6,mat(0x228B22,0.95),0,0.7,0,6));
+  p.add(cyl(0.2,0.02,0.4,mat(0x228B22,0.95),0.2,0.8,0.2,5));
+  p.position.set(x,0.07,z); g.add(p);
+}
+function addAccentLight(g,x,z,color) {
+  const bl=mat(color,0.3); bl.emissive.setHex(color); bl.emissiveIntensity=1;
+  const l=new THREE.Group();
+  l.add(box(0.05,0.8,0.05,mat(0x888888,0.3,0.8),0,0.4,0));
+  l.add(cyl(0.18,0.08,0.25,bl,0,0,0,12));
+  const pl=new THREE.PointLight(color,1.2,6); pl.position.set(0,-0.2,0); l.add(pl);
+  l.position.set(x,5,z); g.add(l);
+}
+function addTV(g,x,z,rot) {
+  const fr=mat(0x111111,0.3,0.8), sc=new THREE.MeshStandardMaterial({color:0x0a0a1a,roughness:0.1,metalness:0.1,emissive:0x0a1a3a,emissiveIntensity:0.5});
+  const tv=new THREE.Group();
+  tv.add(box(2.2,1.3,0.1,fr)); tv.add(box(2,1.1,0.06,sc,0,0,0.05));
+  tv.add(box(0.08,0.5,0.08,fr,0,-0.9,0)); tv.add(box(0.6,0.06,0.25,fr,0,-1.15,0));
+  tv.position.set(x,2,z); tv.rotation.y=rot; g.add(tv);
+}
+function addKitchen(g,x,z,rot,theme) {
+  const cm=mat(0x1a1a2a,0.7,0.2), co=mat(0xccccdd,0.3,0.4);
+  const k=new THREE.Group();
+  k.add(box(3.5,1.8,0.8,cm,0,0.9,0)); k.add(box(3.5,0.06,0.85,co,0,1.83,0)); k.add(box(3.5,0.8,0.5,cm,0,2.6,0.15));
+  k.position.set(x,0.07,z); k.rotation.y=rot; g.add(k);
+}
+function addRug(g,x,z,w,d,color) { g.add(box(w,0.03,d,mat(color,1),x,0.085,z)); }
+
+// ──────────────────────────────────────────
+//  APARTMENT LAYOUTS
+// ──────────────────────────────────────────
+function buildStudio(theme) {
+  const g=buildRoom(theme);
+  addWindow(g,-3,-3.93,0,theme); addWindow(g,3,-3.93,0,theme);
+  addSofa(g,0,1.5,Math.PI,0x7c5cbf); addTable(g,2.5,0.5,theme);
+  addBed(g,-2.5,-1.5,Math.PI/4,theme); addPlant(g,4,1.5); addPlant(g,-4.2,-3);
+  addTV(g,0,-3.7,0); addRug(g,0,1.2,3.5,2.5,theme.accent);
+  addAccentLight(g,0,0,theme.accent); addAccentLight(g,-3,-3,theme.accent); return g;
+}
+function buildSuite(theme) {
+  const g=buildRoom(theme);
+  g.add(box(0.15,5,4,mat(theme.wall,0.9),0,2.5,2));
+  addWindow(g,-2,-3.93,0,theme); addWindow(g,3.5,-3.93,0,theme);
+  addSofa(g,-1.5,2.5,Math.PI,0x5a7a6a); addTV(g,-1.5,-2,0); addRug(g,-1.5,2.2,4,2.8,theme.accent);
+  addAccentLight(g,-2,2,theme.accent); addBed(g,2.5,-1.5,0,theme); addPlant(g,3.8,1.5);
+  addAccentLight(g,3,-2,theme.accent); addKitchen(g,-3.5,-2,0,theme); addPlant(g,-4.2,3.5); return g;
+}
+function buildPenthouse(theme) {
+  const g=buildRoom(theme);
+  addSofa(g,-0.5,2.5,Math.PI,0x8a6520); addSofa(g,-3,0.5,Math.PI/2,0x6a5020);
+  addTV(g,-0.5,-3.5,0); addRug(g,-0.5,1.5,5,3.5,theme.accent);
+  addWindow(g,-3,-3.93,0,theme); addWindow(g,0,-3.93,0,theme); addWindow(g,3,-3.93,0,theme);
+  addBed(g,3.5,1.5,Math.PI,theme); addKitchen(g,-3.5,-1.5,0,theme); addTable(g,2.5,-1.5,theme);
+  addPlant(g,4.5,3.5); addPlant(g,-4.5,3.5); addPlant(g,4.5,-3.5);
+  addAccentLight(g,-3,0,theme.accent); addAccentLight(g,2,0,theme.accent); addAccentLight(g,0,-3,theme.accent); return g;
+}
+function buildGarden(theme) {
+  const g=buildRoom(theme);
+  addWindow(g,-2,-3.93,0,theme); addWindow(g,3.5,-3.93,0,theme);
+  addBed(g,-2.5,-1,0,theme); addSofa(g,1.5,2,Math.PI,0x4a6a2a); addTable(g,3,-1,theme);
+  addPlant(g,4.5,3.5); addPlant(g,4.5,2); addPlant(g,-4.5,3); addPlant(g,3,3.5); addPlant(g,-4.5,-2.5);
+  addRug(g,1.5,1.5,3,2.5,theme.accent); addAccentLight(g,1,1,theme.accent); addAccentLight(g,-3,-2,theme.accent); return g;
+}
+function buildDuplex(theme) {
+  const g=buildRoom(theme);
+  addSofa(g,0,2.5,Math.PI,0x6a1a4a); addTV(g,0,-3.5,0); addKitchen(g,-3.5,0,0,theme);
+  addRug(g,0,1.5,4,3,theme.accent); addWindow(g,-3,-3.93,0,theme); addWindow(g,3,-3.93,0,theme);
+  const mf=mat(theme.floor,0.7);
+  g.add(box(4,0.2,4,mf,3.5,2,0));
+  for(let i=0;i<5;i++) g.add(box(0.8,0.2,0.5,mf,1.5,0.2+i*0.4,-1.5+i*0.5));
+  addBed(g,3.5,0,0,theme); addPlant(g,-4.2,-2); addPlant(g,4.2,-2);
+  addAccentLight(g,0,0,theme.accent); addAccentLight(g,3.5,-3,theme.accent); return g;
+}
+
+// Theme map
+const THEMES = {
+  'studio-a':   { wall:0x2d2d4e, floor:0x3d3d5e, accent:0x6366f1 },
+  'suite-b':    { wall:0x1a3a2e, floor:0x2d5a40, accent:0x10b981 },
+  'penthouse-c':{ wall:0x3a2800, floor:0x5a4000, accent:0xf59e0b },
+  'garden-d':   { wall:0x1a2a0f, floor:0x2a3d1a, accent:0x84cc16 },
+  'sky-e':      { wall:0x2e0a1e, floor:0x4a1530, accent:0xec4899 }
+};
+
+// ──────────────────────────────────────────
+//  LOAD APARTMENT
+// ──────────────────────────────────────────
+function loadApartment(apt) {
+  showLoading();
+  setTimeout(() => {
+    if (currentGroup) { scene.remove(currentGroup); currentGroup = null; }
+    accentPL.color.setHex(apt.accent);
+    rotAngle = 0;
+    const theme = THEMES[apt.id];
+    const group = apt.layout(theme);
+    group.position.set(0, -2.5, 0);
+    scene.add(group);
+    currentGroup = group;
+    if (topView) { camera.position.set(0,18,0.1); } else { camera.position.set(8,7,10); }
+    camera.lookAt(0,0,0);
+    if (wireframeMode) applyWireframe(true);
+    hideLoading();
+
+    document.getElementById('badgeName').textContent = apt.name;
+    document.getElementById('badgeDetails').textContent = `${apt.desc} · ${apt.size} · ${apt.floor}`;
+    document.getElementById('aptInfoBadge').style.display = 'block';
+
+    document.getElementById('priceValue').textContent = apt.price;
+    document.getElementById('priceBadge').style.display = 'block';
+
+    document.getElementById('tvStatus').textContent = apt.name.toUpperCase();
+    document.getElementById('tvIndicator').className = 'tv-indicator on';
+    document.getElementById('tvFrame').classList.add('active');
+    document.getElementById('viewControls').style.display = 'flex';
+
+    const lb = document.getElementById('liveBadge');
+    lb.classList.add('show');
+  }, 650);
+}
+
+function showLoading() {
+  let ld = document.getElementById('tvLoading');
+  if (!ld) {
+    ld = document.createElement('div'); ld.id = 'tvLoading'; ld.className = 'tv-loading';
+    ld.innerHTML = '<div class="loading-ring"></div><div class="loading-text">MEMUAT 3D...</div>';
+    document.getElementById('tvScreen').appendChild(ld);
+  }
+  ld.classList.remove('done');
+  document.getElementById('liveBadge').classList.remove('show');
+}
+function hideLoading() {
+  const ld = document.getElementById('tvLoading');
+  if (ld) { ld.classList.add('done'); setTimeout(() => ld && ld.remove(), 400); }
+  document.getElementById('tvOverlay').classList.add('hidden');
+}
+function applyWireframe(state) {
+  if (!currentGroup) return;
+  currentGroup.traverse(obj => {
+    if (obj.isMesh && obj.material) {
+      if (Array.isArray(obj.material)) obj.material.forEach(m => m.wireframe = state);
+      else obj.material.wireframe = state;
+    }
+  });
+}
+
+// ──────────────────────────────────────────
+//  CONTROLS
+// ──────────────────────────────────────────
+document.getElementById('btnRotate').addEventListener('click', () => {
+  autoRotate = !autoRotate;
+  document.getElementById('btnRotate').classList.toggle('active', autoRotate);
+});
+document.getElementById('btnWireframe').addEventListener('click', () => {
+  wireframeMode = !wireframeMode;
+  document.getElementById('btnWireframe').classList.toggle('active', wireframeMode);
+  applyWireframe(wireframeMode);
+});
+document.getElementById('btnTop').addEventListener('click', () => {
+  topView = !topView;
+  document.getElementById('btnTop').classList.toggle('active', topView);
+  camera.position.set(topView ? 0 : 8, topView ? 18 : 7, topView ? 0.1 : 10);
+  camera.lookAt(0,0,0); camera.updateProjectionMatrix();
+});
+
+// Drag to orbit
+let isDragging=false, prevX=0, prevY=0;
+const tvScreen = document.getElementById('tvScreen');
+tvScreen.addEventListener('mousedown', e=>{isDragging=true;prevX=e.clientX;prevY=e.clientY;autoRotate=false;document.getElementById('btnRotate').classList.remove('active');});
+window.addEventListener('mouseup', ()=>isDragging=false);
+window.addEventListener('mousemove', e=>{
+  if(!isDragging||!currentGroup) return;
+  currentGroup.rotation.y += (e.clientX-prevX)*0.01;
+  currentGroup.rotation.x += (e.clientY-prevY)*0.008;
+  prevX=e.clientX; prevY=e.clientY;
+});
+tvScreen.addEventListener('wheel', e=>{
+  e.preventDefault();
+  camera.position.multiplyScalar(e.deltaY>0?1.1:0.9);
+  camera.lookAt(0,0,0);
+},{passive:false});
+
+// ──────────────────────────────────────────
+//  LISTEN TO TABLET (localStorage events)
+// ──────────────────────────────────────────
+function checkSelection() {
+  const id = localStorage.getItem('luxeapart_selected');
+  if (!id) return;
+  const apt = APARTMENTS.find(a => a.id === id);
+  if (apt && apt.id !== (currentGroup ? currentGroup.userData.aptId : null)) {
+    if (currentGroup) currentGroup.userData.aptId = apt.id;
+    loadApartment(apt);
+    // Mark so we don't reload same on next tick
+    if (currentGroup) currentGroup.userData.aptId = apt.id;
+  }
+}
+
+// storage event fires when OTHER tab changes localStorage
+window.addEventListener('storage', e => {
+  if (e.key === 'luxeapart_ts') {
+    const id = localStorage.getItem('luxeapart_selected');
+    const apt = APARTMENTS.find(a => a.id === id);
+    if (apt) loadApartment(apt);
+  }
+});
+
+// On load, show whatever was last selected
+window.addEventListener('load', () => {
+  const id = localStorage.getItem('luxeapart_selected');
+  if (id) {
+    const apt = APARTMENTS.find(a => a.id === id);
+    if (apt) loadApartment(apt);
+  }
+});
+</script>
+</body>
+</html>
